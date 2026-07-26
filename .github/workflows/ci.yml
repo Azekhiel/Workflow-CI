@@ -1,0 +1,65 @@
+name: CI - Train Breast Cancer Model
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Run actions/checkout@v3
+        uses: actions/checkout@v3
+
+      - name: Set up Python 3.12.7
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.12.7"
+
+      - name: Check Env
+        run: |
+          python --version
+          pip --version
+          echo "Working directory: $(pwd)"
+          ls -la
+
+      - name: Install dependencies
+        run: |
+          pip install mlflow==2.19.0 pandas numpy scikit-learn matplotlib seaborn
+
+      - name: Set MLflow Tracking URI
+        run: |
+          echo "MLFLOW_TRACKING_URI=file:$(pwd)/mlruns" >> $GITHUB_ENV
+
+      - name: Run mlflow project
+        run: |
+          mlflow run MLProject/ \
+            --experiment-name "Breast-Cancer-CI" \
+            --env-manager local \
+            -P n_estimators=100 \
+            -P max_depth=10 \
+            -P min_samples_split=2 \
+            -P min_samples_leaf=1
+
+      - name: Get latest MLflow run_id
+        run: |
+          if [ -f "latest_run_id.txt" ]; then
+            echo "Latest run ID: $(cat latest_run_id.txt)"
+          fi
+
+      - name: Install Python dependencies for upload
+        run: |
+          pip install requests
+
+      - name: Upload artifacts to GitHub
+        uses: actions/upload-artifact@v4
+        with:
+          name: mlflow-model-artifacts
+          path: |
+            training_confusion_matrix.png
+            latest_run_id.txt
+            mlruns/
+          if-no-files-found: warn
+          retention-days: 30
